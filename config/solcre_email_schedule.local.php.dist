@@ -14,7 +14,11 @@ return [
             'PASSWORD' => '',
             'PORT'     => '',
             'DEBUG'    => '',
+            // 'ssl' (or PORT 465) = implicit TLS; anything else = STARTTLS required.
+            'SECURE'   => 'tls',
         ],
+        // true lets a connection without SECURE (or an SmtpAccount with isTls false) go unencrypted.
+        'ALLOW_UNENCRYPTED_SMTP' => false,
         'TEMPLATE_ENGINE'         => null,
         'DEFAULT_VARIABLES' => [
             'ASSETS_PATH'        => '',

@@ -13,10 +13,10 @@
     "php": "^7.4",
     "doctrine/doctrine-orm-module": "^4.0",
     "phpmailer/phpmailer": "^6.5",
-    "twig/twig": "^3.0",
+    "twig/twig": "^3.11.3",
     "laminas/laminas-servicemanager": "^3.4",
     "psr/log": "^1.0",
-    "smarty/smarty": "^3.1"
+    "smarty/smarty": "^4.6.1"
   },
   "require-dev": {
     "roave/security-advisories": "dev-latest",
