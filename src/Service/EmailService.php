@@ -206,6 +206,9 @@ class EmailService extends LoggerService
     public function send(EmailAddress $from, array $addresses, string $subject, string $content, string $charset = PHPMailer::CHARSET_UTF8, $altText = 'To view the message, please use an HTML compatible email viewer!'): ?bool
     {
         try {
+            // One mailer serves every send: drop the previous mail's recipients.
+            $this->mailer->clearAllRecipients();
+            $this->mailer->clearReplyTos();
             $this->mailer->CharSet = $charset;
             $this->mailer->setFrom($from->getEmail(), $from->getName());
 
@@ -237,8 +240,6 @@ class EmailService extends LoggerService
                 throw new BaseException($this->mailer->ErrorInfo, 400);
             }
 
-            $this->mailer->clearAddresses();
-
             return true;
         } catch (Exception $e) {
             throw new BaseException($e->getMessage(), $e->getCode());
@@ -250,7 +251,7 @@ class EmailService extends LoggerService
         if ($this->smtpAccount instanceof SmtpAccount) {
             $this->mailer->isSMTP();
             $this->mailer->SMTPAuth = true;
-            $this->mailer->SMTPAutoTLS = $this->smtpAccount->getIsTls();
+            $this->setEncryption($this->smtpAccount->getIsTls() ? PHPMailer::ENCRYPTION_STARTTLS : '', $this->smtpAccount->getPort(), false);
             $this->mailer->Host = $this->smtpAccount->getHost();
             $this->mailer->Port = $this->smtpAccount->getPort();
             $this->mailer->Username = $this->smtpAccount->getUsername();
@@ -265,9 +266,23 @@ class EmailService extends LoggerService
                 $this->mailer->Username = $this->configuration[Module::CONFIG_KEY]['SMTP_CREDENTIALS']['USERNAME'];
                 $this->mailer->Password = $this->configuration[Module::CONFIG_KEY]['SMTP_CREDENTIALS']['PASSWORD'];
                 $this->mailer->Port = $this->configuration[Module::CONFIG_KEY]['SMTP_CREDENTIALS']['PORT'];
-                $this->mailer->SMTPSecure = $this->configuration[Module::CONFIG_KEY]['SMTP_CREDENTIALS']['SECURE'];
+                $this->setEncryption((string)($this->configuration[Module::CONFIG_KEY]['SMTP_CREDENTIALS']['SECURE'] ?? ''), $this->mailer->Port, true);
             }
         }
+    }
+
+    // Plaintext only on an explicit opt-out: otherwise STARTTLS is required, so a stripped STARTTLS fails the send.
+    private function setEncryption(string $secure, $port, bool $autoTlsWhenUnencrypted): void
+    {
+        $secure = \strtolower(\trim($secure));
+        if ($secure === '' && ($this->configuration[Module::CONFIG_KEY]['ALLOW_UNENCRYPTED_SMTP'] ?? false) === true) {
+            $this->mailer->SMTPSecure = '';
+            $this->mailer->SMTPAutoTLS = $autoTlsWhenUnencrypted;
+            return;
+        }
+
+        $implicitTls = $secure === PHPMailer::ENCRYPTION_SMTPS || (int)$port === 465;
+        $this->mailer->SMTPSecure = $implicitTls ? PHPMailer::ENCRYPTION_SMTPS : PHPMailer::ENCRYPTION_STARTTLS;
     }
 
     public function setSmtpAccount(SmtpAccount $smtpAccount): void

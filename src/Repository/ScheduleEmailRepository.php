@@ -54,6 +54,7 @@ class ScheduleEmailRepository extends EntityRepository
     public function markEmailAsSending($emailsIds): ?bool
     {
         try {
+            $emailsIds  = array_map('intval', $emailsIds);
             $date       = new DateTime();
             $connection = $this->_em->getConnection();
             $query      = 'UPDATE schedule_emails as se SET se.sending_date = :date WHERE se.id IN(' . implode(',', $emailsIds) . ')';
