@@ -16,7 +16,7 @@
     "laminas/laminas-servicemanager": "^3.19",
     "smarty/smarty": "^4.6.1",
     "psr/log": "^2.0 || ^3.0",
-    "phpmailer/phpmailer": "^6.6",
+    "phpmailer/phpmailer": "^7.4",
     "aws/aws-sdk-php": "^3.300"
   },
   "require-dev": {
