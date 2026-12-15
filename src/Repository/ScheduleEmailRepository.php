@@ -53,35 +53,43 @@ class ScheduleEmailRepository extends EntityRepository
      */
     public function markEmailAsSending($emailsIds): ?bool
     {
-        try {
-            $date       = new DateTime();
-            $connection = $this->_em->getConnection();
-            $query      = 'UPDATE schedule_emails as se SET se.sending_date = :date WHERE se.id IN(' . implode(',', $emailsIds) . ')';
-            if ($this->isSqlDriver()) {
-                $query = 'UPDATE schedule_emails  SET schedule_emails.sending_date = :date WHERE schedule_emails.id IN(' . implode(',', $emailsIds) . ')';
-            }
-            $rowAffected = $connection->executeStatement(
-                $query,
-                [
-                    'date' => $date->format('Y-m-d H:i:s')
-                ]
-            );
-
-            if ($rowAffected === count($emailsIds)) {
-                return true;
-            }
-
-            $rollBackQuery = 'UPDATE schedule_emails as se SET se.sending_date = NULL WHERE se.id IN(' . implode(',', $emailsIds) . ')';
-            if ($this->isSqlDriver()) {
-                $rollBackQuery = 'UPDATE schedule_emails SET schedule_emails.sending_date = NULL WHERE schedule_emails.id IN(' . implode(',', $emailsIds) . ')';
-            }
-
-            $connection->executeStatement($rollBackQuery);
-
+        if (empty($emailsIds)) {
             return false;
-        } catch (Exception $e) {
-            throw $e;
         }
+
+        $date       = new DateTime();
+        $connection = $this->_em->getConnection();
+
+        $placeholders = [];
+        $params = ['date' => $date->format('Y-m-d H:i:s')];
+
+        foreach ($emailsIds as $index => $id) {
+            $paramKey = 'id' . $index;
+            $placeholders[] = ':' . $paramKey;
+            $params[$paramKey] = (int) $id;
+        }
+
+        $inClause = implode(',', $placeholders);
+
+        $query      = "UPDATE schedule_emails as se SET se.sending_date = :date WHERE se.id IN($inClause)";
+        if ($this->isSqlDriver()) {
+            $query = "UPDATE schedule_emails SET schedule_emails.sending_date = :date WHERE schedule_emails.id IN($inClause)";
+        }
+
+        $rowAffected = $connection->executeStatement($query, $params);
+
+        if ($rowAffected === count($emailsIds)) {
+            return true;
+        }
+
+        $rollbackQuery = "UPDATE schedule_emails as se SET se.sending_date = NULL WHERE se.id IN($inClause)";
+        if ($this->isSqlDriver()) {
+            $rollbackQuery = "UPDATE schedule_emails SET schedule_emails.sending_date = NULL WHERE schedule_emails.id IN($inClause)";
+        }
+
+        $connection->executeStatement($rollbackQuery, $params);
+
+        return false;
     }
 
     /**
