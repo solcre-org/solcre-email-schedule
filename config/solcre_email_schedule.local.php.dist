@@ -11,7 +11,10 @@ return [
                 'PASSWORD' => '',
                 'PORT'     => '',
                 'DEBUG'      => '0',
+                // 'ssl' (or PORT 465) = implicit TLS; anything else = STARTTLS required.
                 'SECURE' => 'tls',
+                // true lets an empty SECURE connect without encryption.
+                'ALLOW_UNENCRYPTED_SMTP' => false,
             ],
             'aws-sqs' => [
                 'region' => 'your-aws-region',

@@ -47,71 +47,68 @@ class AwsSqsTransport implements TransportInterface
      */
     public function send(ScheduleEmail $scheduleEmail): bool
     {
+        $payloads = self::payloads($scheduleEmail);
+
         $client = new SqsClient([
             'region' => $this->region,
             'version' => '2012-11-05',
         ]);
 
-        $toAddresses = [];
-        $ccAddresses = [];
-        $bccAddresses = [];
-        $replyToAddresses = [];
+        $fromEmail = $scheduleEmail->getEmailFrom()['email'] ?? null;
+        $verifiedFrom = $fromEmail !== null && $this->isEmailVerified($fromEmail);
 
+        foreach ($payloads as $data) {
+            if ($verifiedFrom) {
+                $data['from'] = $fromEmail;
+            }
+
+            $result = $client->sendMessage([
+                'MessageBody' => json_encode($data),
+                'QueueUrl' => $this->queueUrl,
+            ]);
+
+            if (($result['@metadata']['statusCode'] ?? null) !== 200) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * The queue messages for one mail. With no To, Cc recipients move to To; Bcc-only recipients get one
+     * message each, so none of them sees the others.
+     *
+     * @return list<array{toAddresses: string[], ccAddresses: string[], bccAddresses: string[], replyToAddresses: string[], subject: string, body: string}>
+     * @throws BaseException
+     */
+    public static function payloads(ScheduleEmail $scheduleEmail): array
+    {
+        $byType = [EmailService::TYPE_TO => [], EmailService::TYPE_CC => [], EmailService::TYPE_BCC => [], EmailService::TYPE_REPLAY_TO => []];
         foreach ($scheduleEmail->getAddresses() as $address) {
-            $email = $address->getEmail();
-            switch ($address->getType()) {
-                case EmailService::TYPE_CC:
-                    $ccAddresses[] = $email;
-                    break;
-                case EmailService::TYPE_BCC:
-                    $bccAddresses[] = $email;
-                    break;
-                case EmailService::TYPE_REPLAY_TO:
-                    $replyToAddresses[] = $email;
-                    break;
-                case EmailService::TYPE_TO:
-                default:
-                    $toAddresses[] = $email;
-                    break;
-            }
+            $type = isset($byType[$address->getType()]) ? $address->getType() : EmailService::TYPE_TO;
+            $byType[$type][] = $address->getEmail();
         }
 
-        if (empty($toAddresses)) {
-            if (!empty($ccAddresses)) {
-                $toAddresses = $ccAddresses;
-                $ccAddresses = [];
-            } elseif (!empty($bccAddresses)) {
-                $toAddresses = $bccAddresses;
-                $bccAddresses = [];
-            }
-        }
-
-        if (empty($toAddresses)) {
-            throw new BaseException('Recipient required', 400);
-        }
-
-        $data = [
-            'toAddresses' => $toAddresses,
-            'ccAddresses' => $ccAddresses,
-            'bccAddresses' => $bccAddresses,
-            'replyToAddresses' => $replyToAddresses,
+        $message = static fn (array $to, array $cc, array $bcc): array => [
+            'toAddresses' => $to,
+            'ccAddresses' => $cc,
+            'bccAddresses' => $bcc,
+            'replyToAddresses' => $byType[EmailService::TYPE_REPLAY_TO],
             'subject' => $scheduleEmail->getSubject(),
             'body' => $scheduleEmail->getContent(),
         ];
 
-        $fromEmail = $scheduleEmail->getEmailFrom()['email'] ?? null;
-        if ($fromEmail !== null && $this->isEmailVerified($fromEmail)) {
-            $data['from'] = $fromEmail;
+        if ($byType[EmailService::TYPE_TO] !== []) {
+            return [$message($byType[EmailService::TYPE_TO], $byType[EmailService::TYPE_CC], $byType[EmailService::TYPE_BCC])];
+        }
+        if ($byType[EmailService::TYPE_CC] !== []) {
+            return [$message($byType[EmailService::TYPE_CC], [], $byType[EmailService::TYPE_BCC])];
+        }
+        if ($byType[EmailService::TYPE_BCC] !== []) {
+            return array_map(static fn (string $bcc): array => $message([$bcc], [], []), $byType[EmailService::TYPE_BCC]);
         }
 
-        $params = [
-            'MessageBody' => json_encode($data),
-            'QueueUrl' => $this->queueUrl,
-        ];
-
-        $result = $client->sendMessage($params);
-
-        $statusCode = $result['@metadata']['statusCode'] ?? null;
-        return $statusCode === 200;
+        throw new BaseException('Recipient required', 400);
     }
 }
